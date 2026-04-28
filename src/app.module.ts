@@ -24,7 +24,10 @@ import { WebhookSubscription } from './webhook/entities/webhook.entity';
       synchronize: true, // Auto create tables for dev
     }),
     // Event Emitter setup
-    EventEmitterModule.forRoot(),
+    EventEmitterModule.forRoot({
+      wildcard: true,
+      delimiter: '.',
+    }),
     
     // Feature Modules
     CvModule,
