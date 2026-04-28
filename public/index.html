@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CvTech - TP3 Test Frontend</title>
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; padding: 20px; background: #f4f4f9; }
+        .container { display: flex; gap: 20px; }
+        .card { background: white; padding: 20px; border-radius: 8px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); flex: 1; }
+        h2 { color: #333; border-bottom: 2px solid #007bff; padding-bottom: 10px; }
+        button { background: #007bff; color: white; border: none; padding: 10px 15px; border-radius: 5px; cursor: pointer; margin-top: 10px;}
+        button:hover { background: #0056b3; }
+        input { padding: 8px; width: calc(100% - 16px); margin-bottom: 10px; border: 1px solid #ccc; border-radius: 4px; }
+        .log-box { height: 200px; overflow-y: auto; background: #222; color: #0f0; padding: 10px; font-family: monospace; border-radius: 5px; }
+        .chat-box { height: 300px; overflow-y: auto; border: 1px solid #ddd; padding: 10px; margin-bottom: 10px; border-radius: 5px; }
+        .chat-message { background: #eef; padding: 10px; border-radius: 8px; margin-bottom: 10px; }
+        .reaction-btn { background: #ddd; color: black; padding: 2px 8px; border-radius: 12px; font-size: 12px; margin-right: 5px;}
+    </style>
+</head>
+<body>
+
+    <h1>🚀 TP3: Event-Driven API Dashboard</h1>
+    
+    <div class="container">
+        <!-- Section 1: REST API -->
+        <div class="card">
+            <h2>1. CV Management (REST)</h2>
+            <p>Create a CV to trigger an Event.</p>
+            <input type="text" id="cvName" placeholder="Candidate Name (e.g. John Doe)">
+            <input type="text" id="cvJob" placeholder="Job Title (e.g. Developer)">
+            <input type="text" id="cvOwner" placeholder="Owner ID (e.g. user123)">
+            <button onclick="createCv()">Create CV (Triggers cv.created)</button>
+            <p id="restResponse" style="color: green; margin-top: 10px;"></p>
+        </div>
+
+        <!-- Section 2: SSE -->
+        <div class="card">
+            <h2>2. Live History (SSE)</h2>
+            <p>Listening to <code>/sse/cv-operations?role=admin</code></p>
+            <div class="log-box" id="sseLogs">Waiting for events...<br></div>
+        </div>
+    </div>
+
+    <div class="container" style="margin-top: 20px;">
+        <!-- Section 3: WebSockets Chat -->
+        <div class="card">
+            <h2>3. Live Chat (WebSockets)</h2>
+            <div class="chat-box" id="chatBox"></div>
+            <input type="text" id="chatInput" placeholder="Type a message...">
+            <button onclick="sendMessage()">Send Message</button>
+        </div>
+    </div>
+
+    <!-- Socket.io Script -->
+    <script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
+    <script>
+        // --- 1. REST API ---
+        async function createCv() {
+            const name = document.getElementById('cvName').value;
+            const job = document.getElementById('cvJob').value;
+            const ownerId = document.getElementById('cvOwner').value;
+
+            const res = await fetch('/cv', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ name, job, ownerId })
+            });
+            const data = await res.json();
+            document.getElementById('restResponse').innerText = '✅ CV Created! ID: ' + data.id;
+        }
+
+        // --- 2. Server-Sent Events (SSE) ---
+        const eventSource = new EventSource('/sse/cv-operations?role=admin');
+        const sseLogs = document.getElementById('sseLogs');
+        
+        eventSource.onmessage = (event) => {
+            const data = JSON.parse(event.data);
+            sseLogs.innerHTML += `> [${new Date(data.timestamp).toLocaleTimeString()}] ${data.message} - ${JSON.stringify(data.details)}<br>`;
+            sseLogs.scrollTop = sseLogs.scrollHeight;
+        };
+
+        // --- 3. WebSockets (Chat) ---
+        const socket = io(); // Connects automatically to the same host
+        const chatBox = document.getElementById('chatBox');
+        const myUserId = 'user_' + Math.floor(Math.random() * 1000); // Random user ID for demo
+
+        socket.on('loadMessages', (messages) => {
+            chatBox.innerHTML = '';
+            messages.forEach(renderMessage);
+        });
+
+        socket.on('newMessage', (msg) => {
+            renderMessage(msg);
+        });
+
+        socket.on('updateMessage', (msg) => {
+            // Replace the old message HTML with the new one to update reactions
+            const oldDiv = document.getElementById('msg-' + msg.id);
+            if (oldDiv) {
+                const newDiv = createMessageElement(msg);
+                chatBox.replaceChild(newDiv, oldDiv);
+            }
+        });
+
+        function sendMessage() {
+            const content = document.getElementById('chatInput').value;
+            if (!content) return;
+            socket.emit('sendMessage', { senderId: myUserId, content });
+            document.getElementById('chatInput').value = '';
+        }
+
+        function likeMessage(messageId) {
+            socket.emit('reactMessage', { messageId, senderId: myUserId, emoji: '👍' });
+        }
+
+        function createMessageElement(msg) {
+            const div = document.createElement('div');
+            div.className = 'chat-message';
+            div.id = 'msg-' + msg.id;
+            
+            const likesCount = msg.reactions['👍'] ? msg.reactions['👍'].length : 0;
+            
+            div.innerHTML = `
+                <strong>${msg.senderId}</strong>: ${msg.content}
+                <br>
+                <button class="reaction-btn" onclick="likeMessage('${msg.id}')">👍 Like (${likesCount})</button>
+            `;
+            return div;
+        }
+
+        function renderMessage(msg) {
+            chatBox.appendChild(createMessageElement(msg));
+            chatBox.scrollTop = chatBox.scrollHeight;
+        }
+    </script>
+</body>
+</html>

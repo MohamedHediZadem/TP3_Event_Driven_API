@@ -1,6 +1,8 @@
 import { Module } from '@nestjs/common';
 import { EventEmitterModule } from '@nestjs/event-emitter';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { ServeStaticModule } from '@nestjs/serve-static';
+import { join } from 'path';
 import { CvModule } from './cv/cv.module';
 import { ChatModule } from './chat/chat.module';
 import { WebhookModule } from './webhook/webhook.module';
@@ -10,6 +12,10 @@ import { WebhookSubscription } from './webhook/entities/webhook.entity';
 
 @Module({
   imports: [
+    // Serve static files (Test Frontend)
+    ServeStaticModule.forRoot({
+      rootPath: join(__dirname, '..', 'public'),
+    }),
     // Database setup
     TypeOrmModule.forRoot({
       type: 'sqlite',
